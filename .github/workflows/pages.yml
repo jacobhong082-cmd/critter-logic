@@ -1,0 +1,27 @@
+name: Website (GitHub Pages)
+# Publishes the game at https://<owner>.github.io/critter-logic/
+# Free GitHub Pages needs the repository to be public; while it is private this job is skipped.
+on:
+  push:
+    branches: [main]
+    paths: ['game/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+        with: { enablement: true }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: game }
+      - id: d
+        uses: actions/deploy-pages@v4

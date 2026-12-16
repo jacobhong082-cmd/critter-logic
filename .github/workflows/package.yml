@@ -1,0 +1,28 @@
+name: Package for CrazyGames
+# After tests pass on main, zip the game folder and attach it to a GitHub Release
+# (download it from the Releases page or the GitHub app).
+on:
+  workflow_run:
+    workflows: ['Test (play on a phone)']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  zip:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Make zip
+        run: |
+          mkdir -p dist/critter-logic && cp -r game/* dist/critter-logic/
+          cd dist && zip -qr critter-logic-crazygames.zip critter-logic
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          TAG="build-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          gh release create "$TAG" dist/critter-logic-crazygames.zip --title "Critter Logic $TAG" --notes "Unzip and upload the critter-logic folder to CrazyGames."

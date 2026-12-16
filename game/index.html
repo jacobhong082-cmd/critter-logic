@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Critter Logic</title>
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, friendly, a little clever
+   IDEA: seat one critter in every row, column and colour patch, with no two critters touching
+   PICTURE: a soft pastel patchwork board with real 3D critter faces
+   COLOUR and TYPE: cream paper, pastel patches, deep cocoa ink; Lilita One + Nunito
+   LAYOUT: level and rules on top, board in the middle, hint and undo below */
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#fff7ec;color:#3b2a20;font:16px/1.4 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none;overflow:hidden;touch-action:manipulation}
+.app{height:100%;display:flex;flex-direction:column;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom))}
+.top{width:100%;max-width:460px;display:flex;align-items:center;gap:8px}
+.ib{width:44px;height:44px;border-radius:14px;border:0;background:#f3e3cf;color:#3b2a20;font:900 18px Nunito;cursor:pointer;flex:none}
+.title{flex:1;text-align:center;font:400 26px "Lilita One",sans-serif}
+.title small{display:block;font:800 12px Nunito;opacity:.6;margin-top:-2px}
+.meta{width:100%;max-width:460px;display:flex;gap:8px;align-items:center;margin-top:8px}
+.pill{display:flex;align-items:center;gap:4px;background:#fff;border-radius:999px;padding:4px 10px 4px 5px;font:400 18px "Lilita One";box-shadow:0 2px 0 #efdcc6;flex:none}
+.pill img{width:26px;height:26px}
+.chest{flex:1;display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:4px 8px 4px 5px;box-shadow:0 2px 0 #efdcc6;cursor:pointer;border:0;font:inherit;color:inherit}
+.chest img{width:26px;height:26px}.chest.ready img{animation:wig .6s infinite}
+.cbar{flex:1;height:10px;border-radius:5px;background:#f3e3cf;overflow:hidden}.cbar i{display:block;height:100%;background:linear-gradient(90deg,#ffb347,#ff6f61);border-radius:5px;transition:width .5s}
+.cnum{font:900 12px Nunito;opacity:.7}
+.mbtn{position:relative;width:44px;height:40px;border-radius:12px;border:0;background:#fff;box-shadow:0 2px 0 #efdcc6;cursor:pointer;display:grid;place-items:center;flex:none}
+.mbtn img{width:28px;height:28px}.mbtn b{position:absolute;right:-4px;top:-6px;background:#ff6f61;color:#fff;font:900 11px Nunito;border-radius:9px;padding:1px 5px}
+@keyframes wig{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
+.stars{display:flex;justify-content:center;gap:6px;margin:4px 0}.stars img{width:46px;height:46px;opacity:.18;filter:grayscale(1)}.stars img.on{opacity:1;filter:none;animation:pop .4s cubic-bezier(.3,1.6,.5,1) both}
+.reward{display:inline-flex;align-items:center;gap:4px;font:400 22px "Lilita One";background:#fff3d6;border-radius:12px;padding:4px 12px}.reward img{width:26px;height:26px}
+.prog{font-weight:900;font-size:14px;margin-top:8px}
+.album{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0;max-height:52vh;overflow:auto}
+.album div{background:#fff7ec;border-radius:12px;padding:4px;font:800 10px Nunito}.album img{width:100%;aspect-ratio:1}.album .lock img{filter:brightness(0) opacity(.25)}
+.cell.done{animation:glow .7s}
+@keyframes glow{0%{filter:brightness(1.6) saturate(1.3)}100%{filter:none}}
+.cell img.hop{animation:hop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes hop{0%{transform:scale(.3) translateY(10px)}60%{transform:scale(1.15) translateY(-6px)}100%{transform:none}}
+.daily{background:#fff3d6}
+.rule{max-width:460px;width:100%;margin:8px 0 0;background:#fff;border-radius:16px;padding:10px 12px;font-weight:800;font-size:14px;display:flex;gap:10px;align-items:center;box-shadow:0 2px 0 #efdcc6}
+.rule img{width:34px;height:34px;flex:none}
+.boardWrap{flex:1;display:grid;place-items:center;width:100%}
+.board{display:grid;gap:0;border:3px solid #3b2a20;border-radius:12px;overflow:hidden;background:#3b2a20;touch-action:none}
+.cell{position:relative;display:grid;place-items:center;cursor:pointer}
+.cell .x{font:900 18px Nunito;color:rgba(59,42,32,.45)}
+.cell img{width:82%;height:82%;object-fit:contain;animation:pop .28s cubic-bezier(.3,1.6,.5,1);pointer-events:none}
+.cell.bad img{filter:drop-shadow(0 0 0 #e23) saturate(.7);animation:shake .35s}
+.cell.bad::after{content:"";position:absolute;inset:3px;border:3px solid #e8344a;border-radius:8px}
+.cell.hint::after{content:"";position:absolute;inset:3px;border:3px dashed #2f7cf6;border-radius:8px;animation:blink 1s infinite}
+@keyframes pop{0%{transform:scale(.3)}100%{transform:none}}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+@keyframes blink{50%{opacity:.3}}
+.bar{display:flex;gap:10px;width:100%;max-width:460px}
+.btn{flex:1;min-height:52px;border:0;border-radius:16px;font:900 16px Nunito;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.15);display:flex;align-items:center;justify-content:center;gap:6px}
+.btn:active{transform:translateY(3px)}
+.btn img{width:24px;height:24px}
+.b1{background:#ffd76a;color:#3b2a00}.b2{background:#f3e3cf;color:#3b2a20}
+.go{background:#5cd68a;color:#0d3318}.ad{background:#ffd76a;color:#3b2a00}.ad small{display:block;font-size:12px;opacity:.75}.plain{background:#f3e3cf;color:#3b2a20;box-shadow:none}
+.ov{position:fixed;inset:0;z-index:5;display:none;place-items:center;background:rgba(40,25,15,.5);padding:20px}
+.ov.on{display:grid}
+.panel{width:100%;max-width:330px;background:#fff;border-radius:24px;padding:22px 20px;text-align:center;animation:pop .35s cubic-bezier(.3,1.5,.5,1)}
+.panel h2{font:400 30px/1.1 "Lilita One",sans-serif;margin:0 0 6px}
+.panel .btn{width:100%;margin-top:10px;flex:none}
+.panel img.big{width:96px;height:96px}
+.mock{font-size:12px;opacity:.6;margin-top:8px}
+.hand{position:fixed;z-index:4;font-size:40px;pointer-events:none;transition:left .5s,top .5s;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+.toast{position:fixed;left:50%;top:24%;transform:translate(-50%,-50%);background:#3b2a20;color:#fff;font-weight:900;padding:10px 16px;border-radius:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6;text-align:center;max-width:86%}
+.toast.on{opacity:.95}
+.conf{position:fixed;inset:0;pointer-events:none;z-index:4}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><button class="ib" id="bRe" aria-label="Restart">&#8635;</button><div class="title"><span id="lv">Level 1</span><small id="sub"></small></div><button class="ib" id="bSnd" aria-label="Sound">&#9835;</button></div>
+  <div class="meta"><div class="pill"><img src="img/paw.png" alt=""><span id="paws">0</span></div><button class="chest" id="bChest"><img src="img/gift.png" alt=""><div class="cbar"><i id="cbar"></i></div><span class="cnum" id="cnum">0/5</span></button><button class="mbtn" id="bDaily" aria-label="Daily"><img src="img/calendar.png" alt=""><b id="streak" style="display:none">0</b></button><button class="mbtn" id="bAlbum" aria-label="Critters"><img src="img/book.png" alt=""></button></div>
+  <div class="rule"><img id="ruleImg" src="img/dog.png" alt=""><span id="ruleT"></span></div>
+  <div class="boardWrap"><div class="board" id="board"></div></div>
+  <div class="bar"><button class="btn b2" id="bUndo">&#8630; <span id="uT">Undo</span></button><button class="btn b1" id="bHint"><img src="img/bulb.png" alt=""><span id="hT">Hint</span></button></div>
+</div>
+<canvas class="conf" id="conf"></canvas>
+<div class="toast" id="toast"></div>
+<div class="ov" id="ovWin"><div class="panel"><h2 id="wT">Solved!</h2><div class="stars" id="stars"><img src="img/star.png" alt=""><img src="img/star.png" alt=""><img src="img/star.png" alt=""></div><p id="wP" style="margin:4px 0"></p><div class="reward"><img src="img/paw.png" alt="">+<span id="wPaw">10</span></div><div class="prog" id="wProg"></div><button class="btn go" id="bNext">Next level</button><button class="btn plain" id="bShare">Share my result</button><button class="btn plain" id="bAgain" style="display:none">Play again</button></div></div>
+<div class="ov" id="ovSave"><div class="panel"><img class="big" src="img/fire.png" alt=""><h2 id="svT">Save your streak!</h2><p id="svP"></p><button class="btn ad" id="bSaveAd"><span id="svA">Keep my streak</span><small id="svS">Watch a short ad (mock)</small></button><button class="btn plain" id="bSaveNo">Let it go</button></div></div>
+<div class="ov" id="ovChest"><div class="panel"><h2 id="chT">Treasure chest!</h2><img class="big" id="chI" src="img/gift.png" alt="" style="width:120px;height:120px"><p id="chP"></p><div class="reward"><img src="img/paw.png" alt="">+50</div><button class="btn go" id="bChOk">Yay!</button></div></div>
+<div class="ov" id="ovAlbum"><div class="panel"><h2 id="alT">My critters</h2><p id="alP" style="margin:0;font-weight:800"></p><div class="album" id="album"></div><button class="btn plain" id="bAlClose">Close</button><div style="font-size:11px;opacity:.55;margin-top:6px">Art: Microsoft Fluent Emoji (MIT License)</div></div></div>
+<div class="ov" id="ovHint"><div class="panel"><img class="big" src="img/bulb.png" alt=""><h2 id="hhT">Need a hint?</h2><p id="hhP">You've used your free hints for this level.</p><button class="btn go" id="bHintPaw"></button><button class="btn ad" id="bHintAd"><span id="haT">Get a hint</span><small id="haS">Watch a short ad</small></button><button class="btn plain" id="bHintNo">No thanks</button></div></div>
+<div class="ov" id="ovAd"><div class="panel"><h2>Ad</h2><p id="adP">A short video ad would play here.</p><button class="btn go" id="bAdOk">OK</button></div></div>
+<script>
+{
+const KO=/^ko/i.test(navigator.language||'');const L=(e,k)=>KO?k:e;const $=id=>document.getElementById(id);
+const LS={get(k,d){try{const v=localStorage.getItem('cl-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cl-'+k,JSON.stringify(v))}catch(e){}}};
+const CRIT=[['dog','Pup','강아지'],['cat','Kitty','고양이'],['bear','Bear','곰'],['rabbit','Bunny','토끼'],['panda','Panda','판다'],['fox','Fox','여우'],['pig','Piggy','돼지'],['hamster','Hamster','햄스터'],['koala','Koala','코알라'],['chick','Chick','병아리'],['penguin','Penguin','펭귄'],['frog','Frog','개구리'],['monkey','Monkey','원숭이'],['cow','Cow','소'],['mouse','Mouse','생쥐'],['hedgehog','Hedgehog','고슴도치'],['otter','Otter','수달'],['raccoon','Raccoon','너구리'],['owl','Owl','부엉이'],['sloth','Sloth','나무늘보'],['horse','Pony','조랑말'],['polar','Polar bear','북극곰'],['wolf','Wolf','늑대'],['tiger','Tiger','호랑이'],['lion','Lion','사자'],['unicorn','Unicorn','유니콘']];
+const cname=c=>KO?c[2]:c[1];
+const PATCH=['#ffd6a5','#caffbf','#9bf6ff','#bdb2ff','#ffc6ff','#fdffb6','#a0c4ff','#ffadad','#d0f4de','#f1c0e8'];
+let lvl=LS.get('lvl',0),snd=LS.get('snd',true);
+let N,reg,sol,st,hist,freeHints,crit,solved,startT,mistakes,hintsUsed,daily=false,combo=0;
+let paws=LS.get('paws',0),got=LS.get('got',['dog','cat']),chestN=LS.get('chestN',0),streak=LS.get('streak',{n:0,last:''});
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const yday=()=>{const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+function setPaws(v){paws=v;LS.set('paws',paws);$('paws').textContent=paws.toLocaleString()}
+function metaUI(){setPaws(paws);$('cbar').style.width=(chestN/5*100)+'%';$('cnum').textContent=chestN+'/5';$('bChest').classList.toggle('ready',chestN>=4);
+  const live=streak.last===today()||streak.last===yday();$('streak').style.display=live&&streak.n?'block':'none';$('streak').textContent='🔥'+streak.n;$('bDaily').classList.toggle('daily',LS.get('dd','')!==today())}
+// ---------- seeded random so a level is the same for everyone
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>17;s^=s<<5;s>>>=0;return s/4294967296}}
+function sizeFor(i){return i<3?5:i<8?6:i<16?7:8}
+// count solutions (stop at 2)
+function countSol(N,reg,limit=2){let cnt=0;const colU=Array(N).fill(false),regU=Array(N).fill(false),pos=Array(N);
+  (function go(r){if(cnt>=limit)return;if(r===N){cnt++;return}for(let c=0;c<N;c++){if(colU[c]||regU[reg[r][c]])continue;if(r>0&&Math.abs(pos[r-1]-c)<=1)continue;colU[c]=regU[reg[r][c]]=true;pos[r]=c;go(r+1);colU[c]=regU[reg[r][c]]=false}})(0);return cnt}
+function gen(i,seed,n){const R=rng(seed||9973*(i+1)+17);N=n||sizeFor(i);
+  for(let attempt=0;attempt<4000;attempt++){
+    // 1. a valid placement: one per row and column, never touching
+    let p=null;for(let t=0;t<200&&!p;t++){const q=[];const used=new Set();let ok=true;for(let r=0;r<N&&ok;r++){const opts=[];for(let c=0;c<N;c++)if(!used.has(c)&&(r===0||Math.abs(q[r-1]-c)>1))opts.push(c);if(!opts.length){ok=false;break}const c=opts[Math.floor(R()*opts.length)];q.push(c);used.add(c)}if(ok)p=q}
+    if(!p)continue;
+    // 2. grow colour patches from each critter
+    const g=Array.from({length:N},()=>Array(N).fill(-1));const front=[];for(let r=0;r<N;r++){g[r][p[r]]=r;front.push([r,p[r]])}
+    let left=N*N-N;let guard=0;while(left>0&&guard++<20000){const k=Math.floor(R()*front.length);const [r,c]=front[k];const nb=[[1,0],[-1,0],[0,1],[0,-1]].map(([a,b])=>[r+a,c+b]).filter(([y,x])=>y>=0&&x>=0&&y<N&&x<N&&g[y][x]<0);if(!nb.length){front.splice(k,1);continue}const [y,x]=nb[Math.floor(R()*nb.length)];g[y][x]=g[r][c];front.push([y,x]);left--}
+    if(left>0)continue;
+    if(countSol(N,g)===1){reg=g;sol=p;return}}
+  // fallback (should not happen)
+  reg=Array.from({length:N},(_,r)=>Array(N).fill(r));sol=[...Array(N).keys()]}
+
+// ---------- audio
+let ac=null;function au(){if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(C)ac=new C()}if(ac&&ac.state==='suspended')ac.resume()}
+function tone(f,t0,d,type,v){if(!ac||!snd)return;const t=ac.currentTime+t0,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0008,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+.03)}
+const SFX={x:()=>tone(520,0,.05,'sine',.05),put:()=>{tone(660,0,.09,'triangle',.1);tone(990,.05,.1,'sine',.05)},bad:()=>tone(180,0,.18,'square',.04),win:()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,i*.09,.45,'triangle',.11))};
+let mT=null,mS=0,NZ=null;const CH=[[262,330,392],[220,262,330],[175,220,262],[196,247,294]];
+// upbeat pop loop ~132bpm: kick, clap, hats, bouncy bass, catchy lead
+const BASS=[131,110,87,98],MEL=[[784,0,659,784,880,0,784,659],[659,0,523,659,784,0,659,523],[698,0,880,1047,880,0,698,659],[587,0,784,988,784,0,659,587]];
+function noise(t0,d,v,hp){if(!ac||!snd)return;if(!NZ){NZ=ac.createBuffer(1,ac.sampleRate*.3,ac.sampleRate);const D=NZ.getChannelData(0);for(let i=0;i<D.length;i++)D[i]=Math.random()*2-1}const t=ac.currentTime+t0,n=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();n.buffer=NZ;f.type='highpass';f.frequency.value=hp;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0008,t+d);n.connect(f);f.connect(g);g.connect(ac.destination);n.start(t);n.stop(t+d+.02)}
+function kick(){if(!ac||!snd)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(45,t+.12);g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.2)}
+function music(){if(mT)return;mT=setInterval(()=>{if(!ac||!snd||document.hidden)return;const bar=Math.floor(mS/8)%4,b=mS%8;
+ if(b%2===0)kick();if(b===2||b===6)noise(0,.12,.05,1500);noise(0,.03,.018,7000);
+ tone(BASS[bar]*(b%2?2:1),0,.2,'triangle',.06);
+ if(b===0||b===4)CH[bar].forEach(f=>tone(f*2,0,.35,'square',.007));
+ const m=MEL[bar][b];if(m)tone(m,0,.2,'triangle',.035);mS++},227)}
+$('bSnd').onclick=()=>{snd=!snd;LS.set('snd',snd);$('bSnd').innerHTML=snd?'&#9835;':'&#215;'};$('bSnd').innerHTML=snd?'&#9835;':'&#215;';
+
+// ---------- board
+function build(i,isDaily){daily=!!isDaily;if(daily){const d=new Date();gen(0,d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(),7)}else gen(i);
+  const pool=CRIT.filter(c=>got.includes(c[0]));crit=daily?CRIT[(new Date().getDate())%CRIT.length]:(LS.get('fresh',null)?CRIT.find(c=>c[0]===LS.get('fresh')):pool[Math.floor(rng(i*31+7)()*pool.length)]);
+  st=Array.from({length:N},()=>Array(N).fill(0));hist=[];freeHints=i<3&&!daily?99:2;solved=false;startT=Date.now();mistakes=0;hintsUsed=0;combo=0;
+  $('lv').textContent=daily?L('Daily puzzle','오늘의 퍼즐'):L('Level ','레벨 ')+(i+1);$('sub').textContent=N+' × '+N;$('ruleImg').src='img/'+crit[0]+'.png';metaUI();
+  $('ruleT').textContent=L(`Seat one ${cname(crit).toLowerCase()} in every row, column and color. They can't touch, not even corners.`,`가로줄·세로줄·색깔 칸마다 ${cname(crit)} 딱 1마리씩! 서로 닿으면 안 돼요(대각선도).`);
+  $('hT').textContent=L('Hint','힌트')+(freeHints<99?' ('+freeHints+')':'');render();if(i===0)tutorial();play(true)}
+function size(){const w=Math.min(innerWidth-24,440),h=innerHeight-300;return Math.floor(Math.min(w,h)/N)}
+function render(){const b=$('board'),s=size();b.style.gridTemplateColumns=`repeat(${N},${s}px)`;b.innerHTML='';const bad=conflicts();
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const d=document.createElement('div');d.className='cell'+(bad.has(r*N+c)?' bad':'')+(hintCell===r*N+c?' hint':'');d.style.width=d.style.height=s+'px';d.style.background=PATCH[reg[r][c]];
+    // thick borders between patches
+    const bw=Math.max(2,s*.06),th=(cond)=>cond?bw+'px solid #3b2a20':'1px solid rgba(59,42,32,.18)';d.style.borderTop=th(r>0&&reg[r-1][c]!==reg[r][c]);d.style.borderLeft=th(c>0&&reg[r][c-1]!==reg[r][c]);
+    if(st[r][c]===1)d.innerHTML='<span class="x">✕</span>';else if(st[r][c]===2)d.innerHTML=`<img src="img/${crit[0]}.png" alt=""${lastPut===r*N+c?' class="hop"':''}>`;if(glowReg>=0&&reg[r][c]===glowReg)d.classList.add('done');
+    d.dataset.r=r;d.dataset.c=c;b.appendChild(d)}}
+function conflicts(){const bad=new Set();const Q=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(st[r][c]===2)Q.push([r,c]);
+  for(let a=0;a<Q.length;a++)for(let b=a+1;b<Q.length;b++){const [r1,c1]=Q[a],[r2,c2]=Q[b];if(r1===r2||c1===c2||reg[r1][c1]===reg[r2][c2]||(Math.abs(r1-r2)<=1&&Math.abs(c1-c2)<=1)){bad.add(r1*N+c1);bad.add(r2*N+c2)}}return bad}
+function check(){const Q=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(st[r][c]===2)Q.push([r,c]);if(Q.length===N&&conflicts().size===0)win()}
+let hintCell=-1,lastPut=-1,glowReg=-1;const SC=[523,587,659,698,784,880,988,1047,1175];
+function tap(r,c,mode){if(solved)return;au();music();hintCell=-1;const prev=st[r][c];let nx=mode==='x'?(prev===0?1:prev):(prev+1)%3;if(nx===prev)return;hist.push([r,c,prev]);st[r][c]=nx;
+  lastPut=-1;glowReg=-1;if(nx===2){const bad=conflicts();if(bad.has(r*N+c)){SFX.bad();mistakes++;combo=0;navigator.vibrate&&navigator.vibrate(30)}else{lastPut=r*N+c;glowReg=reg[r][c];tone(SC[Math.min(8,combo)],0,.14,'triangle',.1);tone(SC[Math.min(8,combo)]*1.5,.06,.12,'sine',.05);combo++;navigator.vibrate&&navigator.vibrate(12)}}else SFX.x();
+  // auto-cross: when a critter is placed, lightly mark cells it rules out
+  if(nx===2&&autoX){for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(st[y][x]!==0)continue;if(y===r||x===c||reg[y][x]===reg[r][c]||(Math.abs(y-r)<=1&&Math.abs(x-c)<=1)){hist.push([y,x,0,true]);st[y][x]=1}}}
+  hideHand();render();check()}
+const autoX=true;
+// tap + drag-to-cross
+let drag=null;
+$('board').addEventListener('pointerdown',e=>{const d=e.target.closest('.cell');if(!d)return;drag={r:+d.dataset.r,c:+d.dataset.c,moved:false,seen:new Set([d.dataset.r+','+d.dataset.c])}});
+addEventListener('pointermove',e=>{if(!drag)return;const el=document.elementFromPoint(e.clientX,e.clientY);const d=el&&el.closest&&el.closest('.cell');if(!d)return;const k=d.dataset.r+','+d.dataset.c;if(drag.seen.has(k))return;if(!drag.moved){drag.moved=true;tap(drag.r,drag.c,'x')}drag.seen.add(k);tap(+d.dataset.r,+d.dataset.c,'x')});
+addEventListener('pointerup',()=>{if(drag&&!drag.moved)tap(drag.r,drag.c);drag=null});
+$('bUndo').onclick=()=>{if(solved||!hist.length)return;// undo one action (a critter and its auto-crosses together)
+  let h;do{h=hist.pop();st[h[0]][h[1]]=h[2]}while(hist.length&&h[3]);render()};
+$('bRe').onclick=()=>{if(!solved){st=st.map(r=>r.map(()=>0));hist=[];render()}};
+function giveHint(){// first wrong critter, else first missing critter of the solution
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(st[r][c]===2&&sol[r]!==c){hintCell=r*N+c;toast(L('This one is in the wrong spot','이 동물은 자리가 틀렸어요'));render();return}
+  for(let r=0;r<N;r++){const c=sol[r];if(st[r][c]!==2){hist.push([r,c,st[r][c]]);st[r][c]=2;hintCell=r*N+c;SFX.put();render();check();return}}}
+$('bHint').onclick=()=>{if(solved)return;if(freeHints>0){freeHints--;hintsUsed++;$('hT').textContent=L('Hint','힌트')+(freeHints<90?' ('+freeHints+')':'');giveHint()}else{$('bHintPaw').innerHTML=`<img src="img/paw.png" alt="" style="width:22px;height:22px"> 30 `+L('paws','발바닥');$('bHintPaw').disabled=paws<30;$('bHintPaw').style.opacity=paws<30?.45:1;$('ovHint').classList.add('on')}};
+$('bHintPaw').onclick=()=>{if(paws<30)return;setPaws(paws-30);hintsUsed++;$('ovHint').classList.remove('on');giveHint()};
+$('bHintAd').onclick=()=>{$('ovHint').classList.remove('on');showAd(()=>{hintsUsed++;giveHint()},'rewarded')};$('bHintNo').onclick=()=>$('ovHint').classList.remove('on');
+// ---- CrazyGames SDK. ADS=false for Basic Launch (ads are off there); set true for Full Launch.
+const ADS=false;let SDK=null;(async()=>{try{if(window.CrazyGames&&CrazyGames.SDK){await CrazyGames.SDK.init();SDK=CrazyGames.SDK;if(!solved)play(true)}}catch(e){SDK=null}})();
+function play(on){try{if(SDK&&SDK.environment!=='disabled'){on?SDK.game.gameplayStart():SDK.game.gameplayStop()}}catch(e){}}
+function happy(){try{SDK&&SDK.game.happytime()}catch(e){}}
+let adCb=null;function showAd(cb,type){type=type||'midgame';if(!ADS||!SDK){if(type==='midgame'||!ADS)cb();return}
+  play(false);const was=snd;snd=false;SDK.ad.requestAd(type,{adStarted:()=>{},adFinished:()=>{snd=was;play(true);cb()},adError:()=>{snd=was;play(true);if(type==='midgame')cb();else toast(L('No ad right now. Try again soon.','지금은 광고가 없어요. 잠시 후 다시 해 주세요.'))}})}
+if(!ADS){document.getElementById('bHintAd').style.display='none'}$('bAdOk').onclick=()=>{$('ovAd').classList.remove('on');if(adCb)adCb();adCb=null};
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1600)}
+function win(){solved=true;play(false);SFX.win();confetti();const sec=Math.round((Date.now()-startT)/1000);
+  const stars=3-(mistakes>0?1:0)-(hintsUsed>0?1:0);const gain=daily?30:10+(stars-1)*5;setPaws(paws+gain);if(LS.get('fresh',null))LS.set('fresh',null);
+  let chestOpen=false;if(daily){LS.set('dd',today());streak={n:streak.last===yday()?streak.n+1:streak.last===today()?streak.n:1,last:today()};LS.set('streak',streak)}else{chestN++;if(chestN>=5){chestN=0;chestOpen=true}LS.set('chestN',chestN)}
+  const fmt=L(`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`,`${Math.floor(sec/60)}분 ${sec%60}초`);
+  const best=LS.get('best',{}),bk=N+'x'+N,old=best[bk];const rec=old!==undefined&&sec<old;if(old===undefined||sec<old){best[bk]=sec;LS.set('best',best)}
+  const mmss=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+  shareTxt=(daily?L('Critter Logic · Daily puzzle ','Critter Logic · 오늘의 퍼즐 ')+today()+' 🔥'+streak.n:L('Critter Logic · Level ','Critter Logic · 레벨 ')+(lvl+1))+'\n'+'⭐'.repeat(stars)+'☆'.repeat(3-stars)+' '+mmss(sec)+' · '+N+'×'+N+(rec?L(' · 🏆 new record',' · 🏆 신기록'):'')+'\n'+L('Can you beat my time?','내 기록 깰 수 있어요?');
+  const recTxt=rec?L(' · 🏆 New record!',' · 🏆 신기록!'):old!==undefined?L(` · best ${mmss(old)}`,` · 최고 ${mmss(old)}`):'';
+  if(rec)setTimeout(()=>[880,1175,1568].forEach((f,k)=>tone(f,k*.08,.3,'square',.04)),1400);
+  setTimeout(()=>{[...$('stars').children].forEach((im,k)=>{im.className='';if(k<stars){setTimeout(()=>{im.className='on';tone(784+k*200,0,.2,'triangle',.1)},250+k*300)}});
+    $('wT').textContent=stars===3?L('Perfect!','완벽해요!'):L('Solved!','성공!');$('wP').textContent=(daily?L('Daily streak 🔥','연속 출석 🔥')+streak.n+' · ':'')+fmt+recTxt+(stars<3?L(' · no mistakes or hints = 3 stars',' · 실수·힌트 없이 풀면 별 3개'):'');$('wPaw').textContent=gain;
+    $('wProg').textContent=daily?L('Come back tomorrow to keep your streak!','내일 또 오면 연속 출석이 이어져요!'):chestOpen?L('The treasure chest is open!','보물상자가 열렸어요!'):L(`${5-chestN} more to open the treasure chest 🎁`,`${5-chestN}판 더 깨면 보물상자 🎁`);
+    $('bNext').textContent=daily?L('Back to levels','레벨로 돌아가기'):L('Next level','다음 레벨');metaUI();$('ovWin').classList.add('on');pendingChest=chestOpen},900)}
+let pendingChest=false,shareTxt='';
+$('bShare').textContent=L('Share my result','결과 자랑하기');
+$('bShare').onclick=async()=>{try{if(navigator.share){await navigator.share({text:shareTxt});return}}catch(e){return}
+  try{await navigator.clipboard.writeText(shareTxt);toast(L('Copied! Paste it to a friend.','복사됐어요! 친구에게 붙여넣기 하세요.'))}catch(e){toast(shareTxt)}};
+// streak saver: missed exactly one day -> offer to keep the streak with a rewarded ad
+const d2=()=>{const d=new Date();d.setDate(d.getDate()-2);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+function streakCheck(){if(streak.n>=2&&streak.last===d2()&&LS.get('svOff','')!==today()){LS.set('svOff',today());$('toast').classList.remove('on');
+  $('svT').textContent=L('Save your streak!','불꽃을 지켜요!');$('svP').textContent=L(`You missed yesterday's puzzle. Your ${streak.n}-day streak 🔥 is about to go out.`,`어제 퍼즐을 놓쳤어요. 🔥${streak.n}일 연속 기록이 꺼지기 직전이에요.`);
+  $('svA').textContent=L('Keep my streak','불꽃 지키기');$('svS').textContent=ADS?L('Watch a short ad','짧은 광고 보기'):L('Free this time','이번엔 무료');$('bSaveNo').textContent=L('Let it go','괜찮아요');$('ovSave').classList.add('on')}}
+$('bSaveAd').onclick=()=>{$('ovSave').classList.remove('on');showAd(()=>{streak.last=yday();LS.set('streak',streak);metaUI();toast(L(`Streak saved! 🔥${streak.n}`,`불꽃을 지켰어요! 🔥${streak.n}`))},'rewarded')};
+$('bSaveNo').onclick=()=>$('ovSave').classList.remove('on');
+setTimeout(streakCheck,600);
+function openChest(){const nxt=CRIT.find(c=>!got.includes(c[0]));setPaws(paws+50);if(nxt){got.push(nxt[0]);LS.set('got',got);LS.set('fresh',nxt[0])}
+  $('chI').src='img/gift.png';$('chP').textContent='';$('ovChest').classList.add('on');[523,659,784].forEach((f,k)=>tone(f,k*.12,.3,'triangle',.1));
+  setTimeout(()=>{$('chI').src='img/'+(nxt?nxt[0]:'crown')+'.png';$('chI').style.animation='none';void $('chI').offsetWidth;$('chI').style.animation='pop .45s cubic-bezier(.3,1.6,.5,1)';SFX.win();confetti();$('chP').textContent=nxt?L(`New critter: ${nxt[1]}! It stars in your next level.`,`새 동물: ${nxt[2]}! 다음 레벨에 나와요.`):L('You collected every critter!','모든 동물을 모았어요!')},700)}
+$('bChOk').onclick=()=>{$('ovChest').classList.remove('on');nextLevel()};
+function nextLevel(){if(daily){build(lvl);return}lvl++;LS.set('lvl',lvl);const go=()=>build(lvl);if(lvl>=6&&lvl%4===0)showAd(go);else go()}
+$('bNext').onclick=()=>{$('ovWin').classList.remove('on');if(pendingChest){pendingChest=false;openChest()}else nextLevel()};
+$('bChest').onclick=()=>toast(L(`Beat ${5-chestN} more levels to open the chest`,`${5-chestN}판 더 깨면 상자가 열려요`));
+$('bDaily').onclick=()=>{if(LS.get('dd','')===today()){toast(L('Daily puzzle done! New one tomorrow.','오늘의 퍼즐 완료! 내일 새 퍼즐이 열려요.'));return}build(lvl,true)};
+$('bAlbum').onclick=()=>{$('album').innerHTML=CRIT.map(c=>`<div class="${got.includes(c[0])?'':'lock'}"><img src="img/${c[0]}.png" alt="">${got.includes(c[0])?cname(c):'?'}</div>`).join('');$('alP').textContent=got.length+' / '+CRIT.length;$('ovAlbum').classList.add('on')};
+$('bAlClose').onclick=()=>$('ovAlbum').classList.remove('on');
+$('alT').textContent=L('My critters','내 동물 도감');$('bAlClose').textContent=L('Close','닫기');$('chT').textContent=L('Treasure chest!','보물상자!');$('bChOk').textContent=L('Yay!','좋아요!');
+// ---------- confetti
+function confetti(){const cv=$('conf'),cx=cv.getContext('2d');cv.width=innerWidth;cv.height=innerHeight;const P=Array.from({length:120},(_,i)=>({x:innerWidth/2,y:innerHeight*.45,vx:(Math.random()-.5)*16,vy:-Math.random()*15-3,c:PATCH[i%10],s:5+Math.random()*6,r:Math.random()*6}));let t=0;(function f(){cx.clearRect(0,0,cv.width,cv.height);P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.45;p.r+=.2;cx.save();cx.translate(p.x,p.y);cx.rotate(p.r);cx.fillStyle=p.c;cx.fillRect(-p.s/2,-p.s/2,p.s,p.s*.6);cx.restore()});if(t++<110)requestAnimationFrame(f);else cx.clearRect(0,0,cv.width,cv.height)})()}
+// ---------- tutorial hand on level 1: points at a correct cell
+let handEl=null;function tutorial(){hideHand();setTimeout(()=>{const r=0,c=sol[0];const d=document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);if(!d)return;const b=d.getBoundingClientRect();handEl=document.createElement('div');handEl.className='hand';handEl.textContent='👆';document.body.appendChild(handEl);handEl.style.left=(b.left+b.width/2-12)+'px';handEl.style.top=(b.top+b.height*.55)+'px';toast(L('Tap twice to seat a critter, once for ✕','두 번 톡 하면 동물, 한 번은 ✕ 표시'))},400)}
+function hideHand(){if(handEl){handEl.remove();handEl=null}}
+addEventListener('resize',()=>render());
+// texts
+$('uT').textContent=L('Undo','되돌리기');$('wT').textContent=L('Solved!','성공!');$('bNext').textContent=L('Next level','다음 레벨');$('hhT').textContent=L('Need a hint?','힌트가 필요해요?');$('hhP').textContent=L("You've used your free hints for this level.",'이 레벨의 무료 힌트를 다 썼어요.');$('haT').textContent=L('Get a hint','힌트 받기');$('haS').textContent=L('Watch a short ad (mock)','짧은 광고 보기 (시안)');$('bHintNo').textContent=L('No thanks','괜찮아요');$('adP').textContent=L('A short video ad would play here.','여기서 짧은 광고 영상이 나와요.');
+build(lvl);
+window.__c={get paws(){return paws},get chestN(){return chestN},get got(){return got},openChest,get daily(){return daily},get N(){return N},get sol(){return sol},get reg(){return reg},get st(){return st},tap,get solved(){return solved},build,countSol,get lvl(){return lvl}};
+}
+</script>
+</body>
+</html>
