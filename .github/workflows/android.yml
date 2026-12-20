@@ -1,0 +1,64 @@
+name: Android app (Google Play)
+# Wraps game/ into an Android app with Capacitor and builds a signed .aab for Google Play.
+# Needs repo secrets ANDROID_KEYSTORE_B64 and ANDROID_KEY_PASSWORD (upload key, alias "upload").
+# Without them it still builds, but signs with a throwaway test key (NOT for Play).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android-assets/BUILD_TRIGGER']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_ID: io.github.jacobhong082cmd.critterlogic
+      APP_NAME: Critter Logic
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Web files (no portal SDK inside the app)
+        run: |
+          mkdir -p app/www && cp -r game/* app/www/
+          sed -i '/sdk.crazygames.com/d' app/www/index.html
+          cp -r android-assets app/assets
+      - name: Capacitor project
+        working-directory: app
+        run: |
+          npm init -y >/dev/null
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
+          npx cap init "$APP_NAME" "$APP_ID" --web-dir www
+          npx cap add android
+          npx capacitor-assets generate --android
+          npx cap sync android
+          # portrait only, version from run number
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity"\n            android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+          sed -i "s/versionCode 1/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"1.0.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
+      - name: Build release bundle
+        working-directory: app/android
+        run: ./gradlew --no-daemon bundleRelease
+      - name: Sign
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          AAB=app/android/app/build/outputs/bundle/release/app-release.aab
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > upload.jks; NAME=critter-logic-play.aab
+          else
+            echo "::warning::No upload key secrets: signing with a throwaway TEST key (not for Google Play)"
+            KP=testtest; keytool -genkeypair -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 1000 -storepass $KP -keypass $KP -dname CN=test; NAME=TEST-ONLY-critter-logic.aab
+          fi
+          jarsigner -keystore upload.jks -storepass "$KP" -keypass "$KP" -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" upload
+          cp "$AAB" "$NAME"; rm -f upload.jks; echo "NAME=$NAME" >> $GITHUB_ENV
+      - name: Publish to Releases
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          TAG="android-$(date -u +%Y%m%d-%H%M)-v${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" "$NAME" --title "Android $TAG" --notes "Upload $NAME in Google Play Console (versionCode ${GITHUB_RUN_NUMBER})." 
