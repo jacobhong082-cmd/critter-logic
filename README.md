@@ -6,4 +6,4 @@ Cozy animal logic puzzle (HTML5). Seat one critter in every row, column and colo
 - `tests/play.js` — plays 6 levels, the chest, album and daily puzzle on a simulated iPhone.
 - Workflows: **Test** on every change → **Package** (zip in Releases) → **Website** (GitHub Pages, needs a public repo).
 
-Art: Microsoft Fluent Emoji (MIT License). Music: made with Google Lyria.
+Art: Microsoft Fluent Emoji (MIT License).
